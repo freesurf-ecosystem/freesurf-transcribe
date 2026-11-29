@@ -5,7 +5,6 @@
 export interface Env {
   POD_URL: string;
   TOGETHER_API_KEY?: string;
-  TOGETHER_ASR_MODEL?: string; // override ASR model (default: nvidia/parakeet-tdt-0.6b-v3); try openai/whisper-large-v3 for multilingual
   SUPABASE_URL?: string;
   SUPABASE_ANON_KEY?: string;
   SUPABASE_SECRET_KEY?: string;
@@ -39,8 +38,10 @@ const NOTES_LANGUAGE_NAMES: Record<string, string> = {
 const TRANSCRIBE_ENTITLEMENT = "pro_transcriber";
 const CONSENT_VERSION = "2026-09-09";
 const DEFAULT_MONTHLY_SECONDS = 7200; // 2 hours / month
-const DEFAULT_ASR_MODEL = "nvidia/parakeet-tdt-0.6b-v3";
-const DEFAULT_MULTILINGUAL_ASR_MODEL = "openai/whisper-large-v3";
+// Speech-to-text models are fixed in code (no env/var override); changing them requires a deploy.
+// Whisper handles every language; Parakeet is used only if Whisper is unavailable.
+const PRIMARY_ASR_MODEL = "openai/whisper-large-v3";
+const FALLBACK_ASR_MODEL = "nvidia/parakeet-tdt-0.6b-v3";
 // Hard-coded request ceiling for live/full-audio refreshes. Change only in a new deploy.
 const MAX_AUDIO_BASE64_CHARS = 28_000_000;
 
@@ -174,6 +175,79 @@ function sniffAudioMime(b64: string): string {
   return "audio/mpeg";
 }
 
+class AsrError extends Error {
+  constructor(message: string, readonly retryable: boolean) {
+    super(message);
+  }
+}
+
+// Languages Parakeet TDT 0.6B v3 transcribes; the fallback is only used for these (or auto-detect).
+const PARAKEET_LANGS = new Set([
+  "bg", "hr", "cs", "da", "nl", "en", "et", "fi", "fr", "de", "el", "hu", "it",
+  "lv", "lt", "mt", "pl", "pt", "ro", "sk", "sl", "es", "sv", "ru", "uk",
+]);
+
+// Whisper normally answers a short clip in 1-2s. Give it 5s plus 0.25s per second of audio
+// before treating it as down, so long recordings still get enough time.
+const WHISPER_BASE_TIMEOUT_MS = 5000;
+const WHISPER_MS_PER_AUDIO_SECOND = 250;
+// After Whisper fails, send requests straight to Parakeet for this long, then try Whisper again.
+// The marker lives in the data center's shared cache so every Worker instance sees it.
+const WHISPER_SKIP_AFTER_FAILURE_SECONDS = 120;
+const WHISPER_DOWN_KEY = "https://transcribe.freesurf.tools/__internal/whisper-down";
+
+async function isWhisperMarkedDown(): Promise<boolean> {
+  try {
+    return !!(await caches.default.match(WHISPER_DOWN_KEY));
+  } catch {
+    return false;
+  }
+}
+
+async function markWhisperDown(): Promise<void> {
+  try {
+    await caches.default.put(
+      WHISPER_DOWN_KEY,
+      new Response("down", { headers: { "Cache-Control": `max-age=${WHISPER_SKIP_AFTER_FAILURE_SECONDS}` } })
+    );
+  } catch {
+    // Cache unavailable: next request simply tries Whisper again.
+  }
+}
+
+// Estimates audio length from size. WAV is the app's 16 kHz mono 16-bit PCM (32 KB/s); other
+// formats assume a low 32 kbps bitrate so the estimate errs long and Whisper gets more time.
+function estimateAudioSeconds(audio: Uint8Array, mime: string): number {
+  return mime === "audio/wav" ? Math.max(0, audio.length - 44) / 32000 : audio.length / 4000;
+}
+
+// Tries Whisper; if it is down (5xx / 429 / network / too slow), retries once on Parakeet when
+// Parakeet supports the requested language.
+async function transcribeWithFallback(
+  apiKey: string,
+  audio: Uint8Array,
+  mime: string,
+  language?: string
+): Promise<{ segments: any[]; text: string; language: string; duration?: number }> {
+  const lang = language && language !== "auto" ? language : "";
+  const parakeetCanHandle = !lang || PARAKEET_LANGS.has(lang);
+  if (parakeetCanHandle && (await isWhisperMarkedDown())) {
+    return await transcribeWithTogether(apiKey, FALLBACK_ASR_MODEL, audio, mime, language);
+  }
+  const timeoutMs = WHISPER_BASE_TIMEOUT_MS + estimateAudioSeconds(audio, mime) * WHISPER_MS_PER_AUDIO_SECOND;
+  try {
+    return await transcribeWithTogether(apiKey, PRIMARY_ASR_MODEL, audio, mime, language, timeoutMs);
+  } catch (e) {
+    if (!(e instanceof AsrError) || !e.retryable) throw e;
+    await markWhisperDown();
+    if (!parakeetCanHandle) {
+      throw new Error("Transcription is temporarily unavailable for this language. Please try again shortly.");
+    }
+    console.log(`[transcribe] ${e.message}; falling back to ${FALLBACK_ASR_MODEL}`);
+    return await transcribeWithTogether(apiKey, FALLBACK_ASR_MODEL, audio, mime, language);
+  }
+}
+
 // Together Parakeet-TDT with diarization → same { segments, text } shape the pod
 // (faster-whisper + pyannote) produced, so mobile is unchanged.
 async function transcribeWithTogether(
@@ -181,7 +255,8 @@ async function transcribeWithTogether(
   model: string,
   audio: Uint8Array,
   mime: string,
-  language?: string
+  language?: string,
+  timeoutMs?: number
 ): Promise<{ segments: any[]; text: string; language: string; duration?: number }> {
   const fd = new FormData();
   fd.append("model", model);
@@ -193,14 +268,27 @@ async function transcribeWithTogether(
   const upload = mime === "audio/wav" ? patchWavHeader(audio) : audio;
   fd.append("file", new Blob([upload], { type: mime }), "audio");
 
-  const res = await fetch("https://api.together.ai/v1/audio/transcriptions", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${apiKey}` },
-    body: fd,
-  });
-  const data = (await res.json()) as any;
-  if (!res.ok) {
-    throw new Error(data?.error?.message || data?.message || `Together transcription error ${res.status}`);
+  let res: Response;
+  try {
+    res = await fetch("https://api.together.ai/v1/audio/transcriptions", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: fd,
+      signal: timeoutMs ? AbortSignal.timeout(timeoutMs) : undefined,
+    });
+  } catch (e) {
+    throw new AsrError(`Together ${model} request failed: ${e instanceof Error ? e.message : e}`, true);
+  }
+  const raw = await res.text();
+  let data: any = null;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    data = null;
+  }
+  if (!res.ok || !data) {
+    const msg = data?.error?.message || data?.message || raw.slice(0, 200) || "(empty body)";
+    throw new AsrError(`Together ${model} HTTP ${res.status}: ${msg}`, res.status >= 500 || res.status === 429 || !data);
   }
   const text = String(data?.text || "").trim();
   let segments: any[] = (data?.speaker_segments || []).map((s: any, i: number) => ({
@@ -510,18 +598,11 @@ Sitemap: https://transcribe.freesurf.tools/sitemap.xml
         }
       }
 
-      // Hosted Together path (model overrideable; diarize). Falls back to the pod when no key.
+      // Hosted Together path (diarize). Falls back to the pod when no key.
       if (env.TOGETHER_API_KEY) {
         try {
-          // Parakeet is English-only; use a multilingual Whisper model for any non-English
-          // request so the audio is transcribed (not translated into English).
-          const reqLang = body.language && body.language !== "auto" ? body.language : "";
-          const model =
-            env.TOGETHER_ASR_MODEL ||
-            (reqLang && reqLang !== "en" ? DEFAULT_MULTILINGUAL_ASR_MODEL : DEFAULT_ASR_MODEL);
-          const out = await transcribeWithTogether(
+          const out = await transcribeWithFallback(
             env.TOGETHER_API_KEY,
-            model,
             b64ToBytes(body.audio_base64),
             sniffAudioMime(body.audio_base64),
             body.language

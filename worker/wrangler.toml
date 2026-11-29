@@ -9,11 +9,9 @@ routes = [
 [vars]
 ENVIRONMENT = "production"
 SUPABASE_URL = "https://jstojewashwoswsskwjk.supabase.co"
-TOGETHER_ASR_MODEL = "openai/whisper-large-v3"
 TRANSCRIBER_MONTHLY_SECONDS = "36000"
 USAGE_METERING = "off"
-# ASR model override (default nvidia/parakeet-tdt-0.6b-v3). Try openai/whisper-large-v3 for multilingual.
-# Set via `wrangler secret put TOGETHER_ASR_MODEL` or as a var.
+# Speech-to-text models are hard-coded in src/index.ts (Whisper, Parakeet fallback); no override.
 
 # Secrets to set via `wrangler secret put`:
 #   TOGETHER_API_KEY            - when set, transcription runs on Together (diarize) instead of the pod
