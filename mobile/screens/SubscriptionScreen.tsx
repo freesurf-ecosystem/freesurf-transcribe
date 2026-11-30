@@ -69,6 +69,7 @@ export default function SubscriptionScreen({ onBack }: Props) {
       const monthly = await getMonthlyPackage();
       if (!monthly) {
         setBusy(false);
+        Alert.alert(T.errorTitle, T.purchaseUnavailable);
         return;
       }
       const result = await Purchases.purchasePackage(monthly);
@@ -79,6 +80,7 @@ export default function SubscriptionScreen({ onBack }: Props) {
       setBusy(false);
       if (e?.userCancelled) return;
       console.log("[Purchases] purchase error:", e?.message || e);
+      Alert.alert(T.errorTitle, T.purchaseUnavailable);
     }
   };
 
@@ -126,7 +128,7 @@ export default function SubscriptionScreen({ onBack }: Props) {
                 {T.proSubscriptionTitle}
               </Text>
               <View style={{ flexDirection: "row", alignItems: "baseline", justifyContent: "center", marginBottom: 16 }}>
-                <Text variant="displaySmall" style={{ fontWeight: "800", color: theme.colors.primary }}>{price ?? T.proPrice}</Text>
+                <Text variant="displaySmall" style={{ fontWeight: "800", color: theme.colors.primary }}>{price ?? "…"}</Text>
                 <Text variant="titleMedium" style={{ color: theme.colors.onSurfaceVariant, marginLeft: 4 }}>{T.proPerMonth}</Text>
               </View>
               {features.map((text, i) => (

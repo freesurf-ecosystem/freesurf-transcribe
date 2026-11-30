@@ -1,5 +1,6 @@
 export const extraTranslations: Record<string, Record<string, string>> = {
   "en": {
+    "purchaseUnavailable": "The subscription couldn't be loaded right now. Please check your connection and try again.",
     "aiTitle": "Before you start",
     "aiIntro": "Please review how transcription works and choose whether to continue.",
     "aiProcessingTitle": "AI processing",
@@ -61,6 +62,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Listening..."
   },
   "hi": {
+    "purchaseUnavailable": "सदस्यता अभी लोड नहीं हो सकी। कृपया अपना कनेक्शन जांचें और फिर से प्रयास करें।",
     "aiTitle": "शुरू करने से पहले",
     "aiIntro": "कृपया ट्रांसक्रिप्शन कैसे काम करता है, इसका समीक्षा करें और चुनें कि क्या आगे बढ़ना है।",
     "aiProcessingTitle": "AI प्रसंस्करण",
@@ -122,6 +124,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "सुन रहा है..."
   },
   "id": {
+    "purchaseUnavailable": "Langganan tidak dapat dimuat saat ini. Periksa koneksi Anda dan coba lagi.",
     "aiTitle": "Sebelum memulai",
     "aiIntro": "Silakan tinjau cara kerja transkripsi dan pilih apakah ingin melanjutkan.",
     "aiProcessingTitle": "Pemrosesan AI",
@@ -183,6 +186,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Mendengarkan..."
   },
   "ms": {
+    "purchaseUnavailable": "Langganan tidak dapat dimuatkan sekarang. Sila semak sambungan anda dan cuba lagi.",
     "aiTitle": "Sebelum anda memulakan",
     "aiIntro": "Sila semak bagaimana transkripsi berfungsi dan pilih sama ada untuk meneruskan.",
     "aiProcessingTitle": "Pemprosesan AI",
@@ -244,6 +248,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Mendengar..."
   },
   "th": {
+    "purchaseUnavailable": "ไม่สามารถโหลดการสมัครสมาชิกได้ในขณะนี้ โปรดตรวจสอบการเชื่อมต่อแล้วลองอีกครั้ง",
     "aiTitle": "ก่อนเริ่มใช้งาน",
     "aiIntro": "กรุณาตรวจสอบวิธีการทำงานของการถอดเสียงและเลือกที่จะดำเนินการต่อหรือไม่",
     "aiProcessingTitle": "การประมวลผลด้วย AI",
@@ -305,6 +310,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "กำลังฟัง..."
   },
   "vi": {
+    "purchaseUnavailable": "Không thể tải gói đăng ký lúc này. Vui lòng kiểm tra kết nối và thử lại.",
     "aiTitle": "Trước khi bắt đầu",
     "aiIntro": "Vui lòng xem qua cách ghi âm hoạt động và chọn liệu có tiếp tục hay không.",
     "aiProcessingTitle": "Xử lý AI",
@@ -366,6 +372,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Đang nghe..."
   },
   "tl": {
+    "purchaseUnavailable": "Hindi ma-load ang subscription sa ngayon. Pakisuri ang iyong koneksyon at subukang muli.",
     "aiTitle": "Bago ka magsimula",
     "aiIntro": "Mangyaring suriin kung paano gumagana ang transkripsyon at pumili kung gagamit ka pa.",
     "aiProcessingTitle": "Proseso ng AI",
@@ -427,6 +434,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Narinig..."
   },
   "de": {
+    "purchaseUnavailable": "Das Abo konnte gerade nicht geladen werden. Bitte prüfe deine Verbindung und versuche es erneut.",
     "aiTitle": "Bevor Sie beginnen",
     "aiIntro": "Bitte prüfen Sie, wie die Transkription funktioniert, und entscheiden Sie, ob Sie fortfahren möchten.",
     "aiProcessingTitle": "AI-Verarbeitung",
@@ -488,6 +496,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Hören..."
   },
   "fr": {
+    "purchaseUnavailable": "L'abonnement n'a pas pu être chargé pour le moment. Vérifiez votre connexion et réessayez.",
     "aiTitle": "Avant de commencer",
     "aiIntro": "Veuillez examiner le fonctionnement de la transcription et choisir si vous souhaitez continuer.",
     "aiProcessingTitle": "Traitement IA",
@@ -549,6 +558,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Écoute en cours..."
   },
   "es": {
+    "purchaseUnavailable": "No se pudo cargar la suscripción en este momento. Revisa tu conexión e inténtalo de nuevo.",
     "aiTitle": "Antes de comenzar",
     "aiIntro": "Revise cómo funciona la transcripción y decida si desea continuar.",
     "aiProcessingTitle": "Procesamiento con IA",
@@ -610,6 +620,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Escuchando..."
   },
   "it": {
+    "purchaseUnavailable": "Non è stato possibile caricare l'abbonamento. Controlla la connessione e riprova.",
     "aiTitle": "Prima di iniziare",
     "aiIntro": "Consulta come funziona la trascrizione e scegli se continuare.",
     "aiProcessingTitle": "Elaborazione AI",
@@ -671,6 +682,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Ascolto..."
   },
   "nl": {
+    "purchaseUnavailable": "Het abonnement kon nu niet worden geladen. Controleer je verbinding en probeer het opnieuw.",
     "aiTitle": "Voordat u begint",
     "aiIntro": "Lees eerst hoe transcriptie werkt en kies of u doorgaat.",
     "aiProcessingTitle": "AI-verwerking",
@@ -732,6 +744,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Luisteren..."
   },
   "pt": {
+    "purchaseUnavailable": "Não foi possível carregar a assinatura agora. Verifique sua conexão e tente novamente.",
     "aiTitle": "Antes de começar",
     "aiIntro": "Por favor, revise como funciona a transcrição e escolha se deseja continuar.",
     "aiProcessingTitle": "Processamento por IA",
@@ -793,6 +806,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Ouvindo..."
   },
   "pl": {
+    "purchaseUnavailable": "Nie udało się teraz wczytać subskrypcji. Sprawdź połączenie i spróbuj ponownie.",
     "aiTitle": "Zanim zaczniesz",
     "aiIntro": "Przeczytaj, jak działa transkrypcja, i zdecyduj, czy chcesz kontynuować.",
     "aiProcessingTitle": "Przetwarzanie AI",
@@ -854,6 +868,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Słuchanie..."
   },
   "sv": {
+    "purchaseUnavailable": "Prenumerationen kunde inte laddas just nu. Kontrollera din anslutning och försök igen.",
     "aiTitle": "Innan du börjar",
     "aiIntro": "Granska hur transkribering fungerar och välj om du vill fortsätta.",
     "aiProcessingTitle": "AI-bearbetning",
@@ -915,6 +930,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Lyssnar..."
   },
   "no": {
+    "purchaseUnavailable": "Abonnementet kunne ikke lastes inn nå. Sjekk tilkoblingen og prøv igjen.",
     "aiTitle": "Før du starter",
     "aiIntro": "Vennligst sjekk hvordan transkripsjon fungerer og velg om du vil fortsette.",
     "aiProcessingTitle": "AI-prosessering",
@@ -976,6 +992,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Lytter..."
   },
   "fi": {
+    "purchaseUnavailable": "Tilausta ei voitu ladata juuri nyt. Tarkista yhteys ja yritä uudelleen.",
     "aiTitle": "Ennen kuin aloitat",
     "aiIntro": "Tarkista, miten tekstintunnistus toimii, ja valitse jatkatko.",
     "aiProcessingTitle": "Tekoälykäsittely",
@@ -1037,6 +1054,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Kuuntelee..."
   },
   "da": {
+    "purchaseUnavailable": "Abonnementet kunne ikke indlæses lige nu. Tjek din forbindelse, og prøv igen.",
     "aiTitle": "Før du starter",
     "aiIntro": "Se venligst, hvordan transskriptionen fungerer, og vælg om du vil fortsætte.",
     "aiProcessingTitle": "AI-behandling",
@@ -1098,6 +1116,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Lytter..."
   },
   "cs": {
+    "purchaseUnavailable": "Předplatné se teď nepodařilo načíst. Zkontrolujte připojení a zkuste to znovu.",
     "aiTitle": "Než začnete",
     "aiIntro": "Prosím, přečtěte si, jak funguje přepisování, a zvolte, zda chcete pokračovat.",
     "aiProcessingTitle": "AI zpracování",
@@ -1159,6 +1178,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Poslouchám..."
   },
   "ro": {
+    "purchaseUnavailable": "Abonamentul nu a putut fi încărcat acum. Verifică conexiunea și încearcă din nou.",
     "aiTitle": "Înainte de a începe",
     "aiIntro": "Vă rugăm să revizuiți modul în care funcționează transcrierea și să alegeți dacă doriți să continuați.",
     "aiProcessingTitle": "Procesare AI",
@@ -1220,6 +1240,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Ascultare..."
   },
   "el": {
+    "purchaseUnavailable": "Δεν ήταν δυνατή η φόρτωση της συνδρομής αυτή τη στιγμή. Ελέγξτε τη σύνδεσή σας και δοκιμάστε ξανά.",
     "aiTitle": "Πριν ξεκινήσετε",
     "aiIntro": "Συμπεράψτε πώς λειτουργεί η μεταγραφή και επιλέξτε αν θέλετε να συνεχίσετε.",
     "aiProcessingTitle": "Επεξεργασία με Τεχνητή Νοημοσύνη",
@@ -1281,6 +1302,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Ακοή..."
   },
   "hu": {
+    "purchaseUnavailable": "Az előfizetést most nem sikerült betölteni. Ellenőrizd a kapcsolatot, és próbáld újra.",
     "aiTitle": "Indel előtt",
     "aiIntro": "Kérjük, tekintse át, hogyan működik a feliratolás, és döntse el, hogy folytatja-e.",
     "aiProcessingTitle": "AI feldolgozás",
@@ -1342,6 +1364,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Hallgatás..."
   },
   "uk": {
+    "purchaseUnavailable": "Зараз не вдалося завантажити підписку. Перевірте з’єднання та спробуйте ще раз.",
     "aiTitle": "Перед початком",
     "aiIntro": "Будь ласка, ознайомтеся з тим, як працює транскрибація, і виберіть, чи продовжити.",
     "aiProcessingTitle": "Обробка ШІ",
@@ -1403,6 +1426,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Слухаємо..."
   },
   "ru": {
+    "purchaseUnavailable": "Сейчас не удалось загрузить подписку. Проверьте подключение и попробуйте снова.",
     "aiTitle": "Прежде чем начать",
     "aiIntro": "Пожалуйста, ознакомьтесь с принципами работы транскрипции и выберите, хотите ли вы продолжить.",
     "aiProcessingTitle": "Обработка ИИ",
@@ -1464,6 +1488,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Слушаем..."
   },
   "bn": {
+    "purchaseUnavailable": "এই মুহূর্তে সাবস্ক্রিপশন লোড করা যায়নি। আপনার সংযোগ পরীক্ষা করে আবার চেষ্টা করুন।",
     "aiTitle": "শুরু করার আগে",
     "aiIntro": "অডিও রূপান্তর কীভাবে কাজ করে তা পর্যালোচনা করুন এবং চালিয়ে যাওয়ার সিদ্ধান্ত নিন।",
     "aiProcessingTitle": "AI প্রক্রিয়াকরণ",
@@ -1525,6 +1550,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "শোনা হচ্ছে..."
   },
   "mr": {
+    "purchaseUnavailable": "सदस्यता आत्ता लोड होऊ शकली नाही. कृपया तुमचे कनेक्शन तपासा आणि पुन्हा प्रयत्न करा.",
     "aiTitle": "सुरु करण्यापूर्वी",
     "aiIntro": "कृपया ट्रांसक्रिप्शन कसे काम करते याची पाहणी करा आणि सुरू करण्यासाठी निवड करा.",
     "aiProcessingTitle": "AI प्रक्रिया",
@@ -1586,6 +1612,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "सुनत आहे..."
   },
   "ar": {
+    "purchaseUnavailable": "تعذّر تحميل الاشتراك الآن. يُرجى التحقق من اتصالك والمحاولة مرة أخرى.",
     "aiTitle": "قبل البدء",
     "aiIntro": "يرجى مراجعة كيفية عمل النسخ الصوتي واختيار ما إذا كنت تريد المتابعة.",
     "aiProcessingTitle": "معالجة الذكاء الاصطناعي",
@@ -1647,6 +1674,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "جاري الاستماع..."
   },
   "ur": {
+    "purchaseUnavailable": "اس وقت سبسکرپشن لوڈ نہیں ہو سکی۔ براہ کرم اپنا کنکشن چیک کریں اور دوبارہ کوشش کریں۔",
     "aiTitle": "شروع کرنے سے پہلے",
     "aiIntro": "براہ کرم یہ دیکھیں کہ ٹرانسکرپشن کیسے کام کرتی ہے اور منتخب کریں کہ کیا آپ آگے بڑھنا چاہتے ہیں۔",
     "aiProcessingTitle": "AI پروسیسنگ",
@@ -1708,6 +1736,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "سن رہا ہے..."
   },
   "te": {
+    "purchaseUnavailable": "ప్రస్తుతం సబ్‌స్క్రిప్షన్‌ను లోడ్ చేయలేకపోయాము. దయచేసి మీ కనెక్షన్‌ను తనిఖీ చేసి మళ్లీ ప్రయత్నించండి.",
     "aiTitle": "ప్రారంభించే ముందు",
     "aiIntro": "ట్రాన్స్క్రిప్షన్ ఎలా పనిచేస్తుందో పరిశీలించండి మరియు కొనసాగించాలనుకుంటున్నారా అని ఎంచుకోండి.",
     "aiProcessingTitle": "AI ప్రాసెసింగ్",
@@ -1769,6 +1798,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "నివ్వడం..."
   },
   "fa": {
+    "purchaseUnavailable": "در حال حاضر اشتراک بارگیری نشد. لطفاً اتصال خود را بررسی کنید و دوباره تلاش کنید.",
     "aiTitle": "قبل از شروع",
     "aiIntro": "لطفاً نحوه کارکرد رونویسی را بررسی کنید و انتخاب کنید که آیا ادامه دهید یا خیر.",
     "aiProcessingTitle": "پردازش هوش مصنوعی",
@@ -1830,6 +1860,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "در حال گوش دادن..."
   },
   "ko": {
+    "purchaseUnavailable": "지금은 구독 정보를 불러올 수 없습니다. 연결을 확인한 후 다시 시도해 주세요.",
     "aiTitle": "시작 전",
     "aiIntro": "음성 변환 작동 방식을 확인하고 계속 진행할지 선택해 주세요.",
     "aiProcessingTitle": "AI 처리",
@@ -1891,6 +1922,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "듣는 중..."
   },
   "zh": {
+    "purchaseUnavailable": "目前无法加载订阅。请检查网络连接后重试。",
     "aiTitle": "开始之前",
     "aiIntro": "请了解转录的工作原理，并选择是否继续。",
     "aiProcessingTitle": "AI 处理",
@@ -1952,6 +1984,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "正在收听..."
   },
   "ja": {
+    "purchaseUnavailable": "現在、サブスクリプションを読み込めませんでした。接続を確認して、もう一度お試しください。",
     "aiTitle": "開始前に",
     "aiIntro": "音声変換の仕組みを確認し、続行するか選択してください。",
     "aiProcessingTitle": "AI 処理",
@@ -2013,6 +2046,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "聴取中..."
   },
   "ha": {
+    "purchaseUnavailable": "Ba a iya loda biyan kuɗin yanzu ba. Da fatan za a duba haɗin ku kuma a sake gwadawa.",
     "aiTitle": "Ka ka yi aiki",
     "aiIntro": "Da fatan za ka duba yadda rubutun aiki yake, sannan ka zaɓi ko za ka ci gaba.",
     "aiProcessingTitle": "Aiki na AI",
@@ -2074,6 +2108,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Ana ji..."
   },
   "tr": {
+    "purchaseUnavailable": "Abonelik şu anda yüklenemedi. Lütfen bağlantınızı kontrol edip tekrar deneyin.",
     "aiTitle": "Başlamadan önce",
     "aiIntro": "Lütfen transkripsiyonun nasıl çalıştığını gözden geçirin ve devam etmek isteyip istemediğinizi seçin.",
     "aiProcessingTitle": "Yapay zeka işleme",
@@ -2135,6 +2170,7 @@ export const extraTranslations: Record<string, Record<string, string>> = {
     "liveListening": "Dinleniyor..."
   },
   "ta": {
+    "purchaseUnavailable": "இப்போது சந்தாவை ஏற்ற முடியவில்லை. உங்கள் இணைப்பைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
     "aiTitle": "தொடங்குவதற்கு முன்",
     "aiIntro": "ஒலிப்பதிவு எப்படி பதிவு செய்யப்படுகிறது என்பதைப் பரிசீலித்து, தொடர வேண்டுமா என்பதைத் தேர்ந்தெடுக்கவும்.",
     "aiProcessingTitle": "AI செயலாக்கம்",
