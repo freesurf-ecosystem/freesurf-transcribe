@@ -494,6 +494,7 @@ Sitemap: https://transcribe.freesurf.tools/sitemap.xml
         "- owner — task (due date if stated)",
         "Open questions:",
         "- question",
+        'Homework, assignments and anything the speaker asks listeners to do belong under "Action items:", one line each, not under a topic. If nobody is asked to do anything, leave that section out.',
         "Be detailed and faithful to the lecture. Merge duplicates. Only include facts stated in the transcript. Do not invent. No markdown code fences. Return the complete cumulative notes.",
         "",
         "PREVIOUS NOTES:",
