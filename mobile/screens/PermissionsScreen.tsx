@@ -51,7 +51,7 @@ export default function PermissionsScreen({ aiConsent, onSetAiConsent, onReviewA
 
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingTop: insets.top + 12, paddingBottom: 36 }}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 24, paddingTop: insets.top + 12, paddingBottom: insets.bottom + 36 }}>
         <View style={{ flexDirection: "row", alignItems: "center", marginLeft: -8, marginBottom: 6 }}>
           <IconButton icon="arrow-left" size={22} onPress={onBack} />
         </View>

@@ -145,6 +145,8 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const topPad = insets.top + 12;
+  // Keeps the Record/Stop button above the phone's own back/home buttons or gesture bar.
+  const bottomPad = Math.max(insets.bottom + 16, 40);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [result, setResult] = useState<any>(null);
@@ -693,7 +695,7 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
       />
 
       {showNotebook ? (
-        <View style={{ flex: 1, paddingTop: topPad, paddingBottom: 86 }}>
+        <View style={{ flex: 1, paddingTop: topPad, paddingBottom: bottomPad + 52 }}>
           <View style={{ height: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
             <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isLive ? theme.colors.error : theme.colors.outline }} />
             <Text variant="labelLarge" style={{ color: isLive ? theme.colors.error : theme.colors.onSurfaceVariant, fontWeight: "700", letterSpacing: 0.8, fontVariant: ["tabular-nums"] }}>
@@ -713,7 +715,7 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
           />
         </View>
       ) : (
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: topPad + 48, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: topPad + 48, paddingBottom: bottomPad + 86 }} keyboardShouldPersistTaps="handled">
         {result ? (
           <>
             <Card mode="contained">
@@ -904,7 +906,7 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
         </View>
       </Modal>
 
-      <Surface style={{ position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", padding: 12, paddingBottom: 34, gap: 8, elevation: 2 }}>
+      <Surface style={{ position: "absolute", bottom: 0, left: 0, right: 0, flexDirection: "row", padding: 12, paddingBottom: bottomPad, gap: 8, elevation: 2 }}>
         {isLive ? (
           <Button
             mode="contained"

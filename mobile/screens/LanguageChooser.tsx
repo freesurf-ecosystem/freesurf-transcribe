@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20,
   },
   detectedText: { color: "#5b8cff", fontWeight: "700", fontSize: 14 },
-  listContent: { paddingBottom: 40 },
+  listContent: { paddingBottom: 80 },
   row: {
     flexDirection: "row", alignItems: "center", justifyContent: "space-between",
     paddingHorizontal: 24, paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: "#1a1a1a",
