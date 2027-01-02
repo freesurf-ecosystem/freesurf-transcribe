@@ -63,7 +63,7 @@ export default function PermissionsScreen({ aiConsent, onSetAiConsent, onReviewA
 
         <Text variant="titleMedium" style={sectionTitle}>{T.aiSectionTitle}</Text>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, lineHeight: 22 }}>
-          {T.aiSectionBody}
+          {T.aiSectionBody} {T.aiNotesBody}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 12 }}>
           <Text style={{ fontSize: 16, fontWeight: "600", color: aiConsent ? theme.colors.primary : theme.colors.error }}>

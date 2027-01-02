@@ -15,10 +15,11 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import FloatingHamburger from "../components/FloatingHamburger";
 import UsageMeter from "../components/UsageMeter";
+import { Handwriting, LiveNotebook, SavedNotebook, Sheet, paperColor, useNotebook } from "../components/Notebook";
 import { translationsFor, useAppLanguage } from "../i18n";
 
 import { WORKER_URL } from "../lib/config";
-import { LIVE_MAX_AUDIO_BYTES, LIVE_MAX_REFRESHES, LIVE_MAX_SESSION_MS, LIVE_NOTES_EARLY_MS, LIVE_NOTES_EARLY_WINDOW_MS, LIVE_NOTES_LATE_MS, LIVE_REFRESH_MS } from "../lib/liveConfig";
+import { LIVE_MAX_AUDIO_BYTES, LIVE_MAX_REFRESHES, LIVE_MAX_SESSION_MS, LIVE_NOTES_EARLY_MS, LIVE_NOTES_EARLY_WINDOW_MS, LIVE_NOTES_LATE_MS, LIVE_FINAL_TIMEOUT_MS, LIVE_FRESH_NOTES_MAX_CHARS, LIVE_REQUEST_TIMEOUT_MS, LIVE_REFRESH_MS } from "../lib/liveConfig";
 import { getDeviceId } from "../lib/device";
 import appsFlyer from "react-native-appsflyer";
 const HISTORY_KEY = "freesurf-transcriber-history";
@@ -28,7 +29,7 @@ let firstTranscriptionSent = false;
 type Props = { isLoggedIn: boolean; aiConsent: boolean; onReviewAiConsent: () => void; onSignIn: () => void; navigation?: any; isDark?: boolean; onToggleTheme?: () => void; };
 
 type Segment = { speaker: string; start: number; end: number; text: string; };
-type HistoryEntry = { id: string; title: string; text: string; segments?: Segment[]; notes?: string; speakerNames?: Record<string, string>; audioUri?: string; date: number; };
+type HistoryEntry = { id: string; title: string; text: string; segments?: Segment[]; notes?: string; doneTasks?: string[]; speakerNames?: Record<string, string>; audioUri?: string; date: number; };
 
 const LIVE_RECORDING_OPTIONS: Audio.RecordingOptions = {
   isMeteringEnabled: true,
@@ -58,95 +59,86 @@ const LIVE_RECORDING_OPTIONS: Audio.RecordingOptions = {
 };
 
 
+const MIN_SPEAKER_SECONDS = 0.6;
+
 function overlapSeconds(a: Segment, b: Segment): number {
   return Math.max(0, Math.min(a.end, b.end) - Math.max(a.start, b.start));
 }
 
-function speakerNumber(speaker: string): number {
-  const m = speaker.match(/\d+$/);
-  return m ? parseInt(m[0], 10) : 0;
+// Live audio usually stops mid-sentence, and the note taker fills in the rest with guesses. Leave out the
+// unfinished last sentence; it arrives with the next refresh.
+function finishedSentences(transcript: string): string {
+  const ends = [...transcript.matchAll(/(?<![.…])[.!?。！？।؟](?![.\d])/g)];
+  const last = ends[ends.length - 1];
+  if (last) return transcript.slice(0, (last.index ?? 0) + 1);
+  return /(\.\.\.|…)\s*$/.test(transcript) || transcript.length < 200 ? "" : transcript;
 }
 
+// A stalled request must not block every later live refresh, so each one has a time limit.
+async function postJson(path: string, body: unknown, timeoutMs: number): Promise<{ res: Response; data: any }> {
+  const deviceId = await getDeviceId();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${WORKER_URL}${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Device-Id": deviceId },
+      body: JSON.stringify(body),
+      signal: controller.signal,
+    });
+    return { res, data: await res.json() };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+// Every refresh transcribes the recording from the start, so its pieces replace the earlier ones they cover.
+// The server may number the voices differently each time: give each voice the label it already had, and never
+// give two voices the same label.
 function mergeLiveSegments(previous: Segment[], incoming: Segment[]): Segment[] {
   if (!incoming.length) return previous;
-  if (!previous.length) {
-    const order: string[] = [];
-    for (const s of incoming) if (!order.includes(s.speaker)) order.push(s.speaker);
-    const map = new Map(order.map((s, i) => [s, `SPEAKER_${String(i).padStart(2, "0")}`]));
-    const normalized = incoming.map(s => ({ ...s, speaker: map.get(s.speaker) || s.speaker }));
-    const totals = new Map<string, number>();
-    for (const s of normalized) {
-      totals.set(s.speaker, (totals.get(s.speaker) || 0) + (s.end - s.start));
-    }
-    const out = normalized.map(s => ({ ...s }));
-    for (const [short, total] of totals) {
-      if (total >= 1.5 || totals.size <= 1) continue;
-      for (const s of out) {
-        if (s.speaker !== short) continue;
-        const mid = (s.start + s.end) / 2;
-        let best: Segment | null = null;
-        for (const other of out) {
-          if (other.speaker === short) continue;
-          const d = Math.abs((other.start + other.end) / 2 - mid);
-          if (!best || d < Math.abs((best.start + best.end) / 2 - mid)) best = other;
-        }
-        if (best) s.speaker = best.speaker;
-      }
-    }
-    return out.sort((a, b) => a.start - b.start);
-  }
-
-  const local = new Map<string, Segment[]>();
-  for (const s of incoming) {
-    if (!local.has(s.speaker)) local.set(s.speaker, []);
-    local.get(s.speaker)!.push(s);
-  }
-  const order = [...local.keys()].sort((a, b) => {
-    const sa = local.get(a)![0].start;
-    const sb = local.get(b)![0].start;
-    return sa - sb;
+  const talk = new Map<string, number>();
+  for (const s of incoming) talk.set(s.speaker, (talk.get(s.speaker) || 0) + (s.end - s.start));
+  // A voice heard for only an instant is a cough or a stray sound: leave it with whoever was talking nearest.
+  const real = (speaker: string) => talk.size === 1 || (talk.get(speaker) || 0) >= MIN_SPEAKER_SECONDS;
+  const middle = (s: Segment) => (s.start + s.end) / 2;
+  const voices = incoming.filter(s => real(s.speaker));
+  const pieces = !voices.length ? incoming : incoming.map(s => {
+    if (real(s.speaker)) return s;
+    const nearest = voices.reduce((a, b) => (Math.abs(middle(b) - middle(s)) < Math.abs(middle(a) - middle(s)) ? b : a));
+    return { ...s, speaker: nearest.speaker };
   });
+
+  const pairs: { voice: string; label: string; shared: number }[] = [];
+  for (const voice of new Set(pieces.map(s => s.speaker))) {
+    for (const label of new Set(previous.map(p => p.speaker))) {
+      let shared = 0;
+      for (const s of pieces) if (s.speaker === voice) for (const p of previous) if (p.speaker === label) shared += overlapSeconds(s, p);
+      if (shared >= 0.35) pairs.push({ voice, label, shared });
+    }
+  }
+  const labels = new Map<string, string>();
+  const taken = new Set<string>();
+  for (const { voice, label } of pairs.sort((a, b) => b.shared - a.shared)) {
+    if (labels.has(voice) || taken.has(label)) continue;
+    labels.set(voice, label);
+    taken.add(label);
+  }
+  const covers = (s: Segment, p: Segment) => {
+    const shared = overlapSeconds(p, s);
+    return shared > 0.35 || shared > (p.end - p.start) / 2 || Math.abs(p.start - s.start) < 0.25;
+  };
+  const kept = previous.filter(p => !pieces.some(s => covers(s, p)));
+  for (const p of kept) taken.add(p.speaker);
   let next = 0;
-  for (const p of previous) next = Math.max(next, speakerNumber(p.speaker) + 1);
-  const map = new Map<string, string>();
-  for (const label of order) {
-    const turns = local.get(label)!;
-    const total = turns.reduce((n, s) => n + (s.end - s.start), 0);
-    const votes = new Map<string, number>();
-    for (const s of turns) {
-      for (const p of previous) {
-        const ov = overlapSeconds(s, p);
-        if (ov > 0) votes.set(p.speaker, (votes.get(p.speaker) || 0) + ov);
-      }
-    }
-    const best = [...votes.entries()].sort((a, b) => b[1] - a[1])[0];
-    if (best && best[1] >= 0.35) {
-      map.set(label, best[0]);
-    } else if (total < 1.5) {
-      const mid = (turns[0].start + turns[turns.length - 1].end) / 2;
-      let nearest: Segment | null = null;
-      for (const p of previous) {
-        if (!nearest || Math.abs((p.start + p.end) / 2 - mid) < Math.abs((nearest.start + nearest.end) / 2 - mid)) nearest = p;
-      }
-      map.set(label, nearest ? nearest.speaker : `SPEAKER_${String(next++).padStart(2, "0")}`);
-    } else {
-      map.set(label, `SPEAKER_${String(next++).padStart(2, "0")}`);
-    }
+  for (const s of [...pieces].sort((a, b) => a.start - b.start)) {
+    if (labels.has(s.speaker)) continue;
+    let label = "";
+    do label = `SPEAKER_${String(next++).padStart(2, "0")}`; while (taken.has(label));
+    labels.set(s.speaker, label);
+    taken.add(label);
   }
-  const previousSpeakerCount = new Set(previous.map(s => s.speaker)).size;
-  const incomingSpeakerCount = new Set(incoming.map(s => s.speaker)).size;
-  const preservePreviousSpeakers = previousSpeakerCount > 1 && incomingSpeakerCount < previousSpeakerCount;
-  const stabilized = incoming.map(s => ({ ...s, speaker: map.get(s.speaker) || s.speaker }));
-  const out = [...previous];
-  for (const s of stabilized) {
-    const idx = out.findIndex(p => overlapSeconds(p, s) > 0.35 || Math.abs(p.start - s.start) < 0.25);
-    if (idx >= 0) {
-      out[idx] = preservePreviousSpeakers ? { ...s, speaker: out[idx].speaker } : s;
-    } else {
-      out.push(s);
-    }
-  }
-  return out.sort((a, b) => a.start - b.start);
+  return [...kept, ...pieces.map(s => ({ ...s, speaker: labels.get(s.speaker) || s.speaker }))].sort((a, b) => a.start - b.start);
 }
 
 export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiConsent, onSignIn, navigation, isDark, onToggleTheme }: Props) {
@@ -172,8 +164,6 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
   const [liveElapsed, setLiveElapsed] = useState(0);
   const [notes, setNotes] = useState("");
   const [notesBusy, setNotesBusy] = useState(false);
-  const [showMicExplainer, setShowMicExplainer] = useState(false);
-  const [micCanAskAgain, setMicCanAskAgain] = useState(true);
   const [showAiExplainer, setShowAiExplainer] = useState(false);
   const [editingSpeaker, setEditingSpeaker] = useState<{ entryId: string; speaker: string } | null>(null);
   const [speakerDraft, setSpeakerDraft] = useState("");
@@ -192,6 +182,7 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
   const liveRefreshRef = useRef<any>(null);
   const { lang } = useAppLanguage();
   const T = translationsFor(lang);
+  const book = useNotebook(isDark);
 
   useEffect(() => { loadHistory(); }, []);
   useEffect(() => () => {
@@ -216,14 +207,23 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
       return;
     }
     try {
-      const perm = await Audio.getPermissionsAsync();
+      let perm = await Audio.getPermissionsAsync();
       if (perm.status !== "granted") {
-        setMicCanAskAgain(Platform.OS === "ios" ? perm.status !== "denied" : perm.canAskAgain !== false);
-        setShowMicExplainer(true);
-        return;
+        const alreadyDenied = Platform.OS === "ios" ? perm.status === "denied" : perm.canAskAgain === false;
+        if (alreadyDenied) {
+          // The system won't ask twice, so Settings is the only way back.
+          Alert.alert(T.micOffTitle, T.micOffBody, [
+            { text: T.cancel, style: "cancel" },
+            { text: T.openSettings, onPress: () => { void Linking.openSettings(); } },
+          ]);
+          return;
+        }
+        // Straight to the system prompt. App Review 5.1.1(iv): no custom message before it.
+        perm = await Audio.requestPermissionsAsync();
+        if (perm.status !== "granted") return;
       }
-    } catch {
-      setShowMicExplainer(true);
+    } catch (e: any) {
+      Alert.alert(T.errorTitle, e?.message || T.couldNotStartRecording);
       return;
     }
     await beginLiveRecording();
@@ -282,14 +282,8 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
         await stopLiveRecording();
         return;
       }
-      const deviceId = await getDeviceId();
       const newAudioSeconds = Math.max(1, Math.ceil((Date.now() - liveLastBilledAtRef.current) / 1000));
-      const res = await fetch(`${WORKER_URL}/api/transcribe`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Device-Id": deviceId },
-        body: JSON.stringify({ audio_base64: base64, language: lang }),
-      });
-      const data = await res.json();
+      const { res, data } = await postJson("/api/transcribe", { audio_base64: base64, language: lang }, LIVE_REQUEST_TIMEOUT_MS);
       if (!res.ok) {
         if (res.status === 429) {
           Alert.alert(T.errorTitle, data.error || "Live limit reached.");
@@ -326,18 +320,12 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
   }
   async function refreshNotes() {
     if (!liveActiveRef.current || notesBusyRef.current) return;
-    const transcript = formatBySpeaker(liveSegmentsRef.current).trim();
+    const transcript = finishedSentences(formatBySpeaker(liveSegmentsRef.current).trim());
     if (!transcript) return;
     notesBusyRef.current = true;
     setNotesBusy(true);
     try {
-      const deviceId = await getDeviceId();
-      const res = await fetch(`${WORKER_URL}/api/notes`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Device-Id": deviceId },
-        body: JSON.stringify({ transcript, previous_notes: notesRef.current, language: lang }),
-      });
-      const data = await res.json();
+      const { res, data } = await postJson("/api/notes", { transcript, previous_notes: notesRef.current, language: lang }, LIVE_REQUEST_TIMEOUT_MS);
       if (!res.ok) throw new Error(data.error || `Note taker failed (${res.status})`);
       if (!liveActiveRef.current) return;
       const nextNotes = String(data.notes || "").trim();
@@ -351,7 +339,30 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
       setNotesBusy(false);
     }
   }
+  // The last live refresh can be several seconds old, or have failed. Read the finished recording once
+  // more so the saved transcript and notes include the ending. If this fails, the live version is kept.
+  async function finishLiveTranscript(uri: string) {
+    try {
+      const base64 = await FileSystem.readAsStringAsync(uri, { encoding: FileSystem.EncodingType.Base64 });
+      const { res, data } = await postJson("/api/transcribe", { audio_base64: base64, language: lang }, LIVE_FINAL_TIMEOUT_MS);
+      if (!res.ok || !data.segments?.length) return;
+      liveSegmentsRef.current = mergeLiveSegments(liveSegmentsRef.current, data.segments);
+      const transcript = formatBySpeaker(liveSegmentsRef.current).trim();
+      // Live notes can hold guesses made from half-heard sentences. A short recording is written up fresh.
+      const previousNotes = transcript.length <= LIVE_FRESH_NOTES_MAX_CHARS ? "" : notesRef.current;
+      const notesReply = await postJson("/api/notes", { transcript, previous_notes: previousNotes, language: lang }, LIVE_FINAL_TIMEOUT_MS);
+      const finalNotes = String(notesReply.data?.notes || "").trim();
+      if (notesReply.res.ok && finalNotes) notesRef.current = finalNotes;
+    } catch (e: any) {
+      console.warn("[Transcriber] Final pass error:", e?.message ?? e);
+    }
+  }
   async function saveLiveTranscript(uri: string) {
+    if (liveSegmentsRef.current.length) {
+      setIsProcessing(true);
+      setIsSaving(true);
+      await finishLiveTranscript(uri);
+    }
     const segments = liveSegmentsRef.current;
     const text = segments.map(s => s.text).join(" ").trim() || String(result?.text || "").trim();
     if (!segments.length && !text) {
@@ -586,6 +597,11 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
     setEditingSpeaker(null);
     setSpeakerDraft("");
   }
+  async function toggleTask(entry: HistoryEntry, task: string) {
+    const done = entry.doneTasks || [];
+    const doneTasks = done.includes(task) ? done.filter((t) => t !== task) : [...done, task];
+    await saveHistory(history.map(e => e.id === entry.id ? { ...e, doneTasks } : e));
+  }
   async function toggleEntry(entry: HistoryEntry, isExpanded: boolean) {
     if (editingSpeaker?.entryId === entry.id) await saveSpeakerName(entry);
     setExpandedId(isExpanded ? null : entry.id);
@@ -647,15 +663,18 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
     </View>
   ) : undefined;
 
+  const showNotebook = !!result && (isLive || isSaving);
+  const pageColor = showNotebook ? paperColor(isDark) : theme.colors.background;
+
   return (
-    <View style={{ flex: 1, backgroundColor: theme.colors.background }}>
+    <View style={{ flex: 1, backgroundColor: pageColor }}>
       <View
         pointerEvents="none"
         style={{
           position: "absolute",
           top: 0, left: 0, right: 0,
           height: Math.max(insets.top, 24),
-          backgroundColor: theme.colors.background,
+          backgroundColor: pageColor,
           zIndex: 50,
         }}
       />
@@ -673,15 +692,28 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
         ]}
       />
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: topPad + 48, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
-        {isLive && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
-            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.colors.error }} />
-            <Text variant="labelMedium" style={{ color: theme.colors.error, fontWeight: "700", letterSpacing: 0.8 }}>
-              {T.live} {formatTime(liveElapsed)}
+      {showNotebook ? (
+        <View style={{ flex: 1, paddingTop: topPad, paddingBottom: 86 }}>
+          <View style={{ height: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: isLive ? theme.colors.error : theme.colors.outline }} />
+            <Text variant="labelLarge" style={{ color: isLive ? theme.colors.error : theme.colors.onSurfaceVariant, fontWeight: "700", letterSpacing: 0.8, fontVariant: ["tabular-nums"] }}>
+              {isLive ? `${T.live} ${formatTime(liveElapsed)}` : formatTime(liveElapsed)}
             </Text>
           </View>
-        )}
+          <LiveNotebook
+            segments={result.segments || []}
+            notes={notes}
+            isDark={isDark}
+            nameOf={formatSpeaker}
+            penOf={speakerIndex}
+            transcriptLabel={T.transcript}
+            notesLabel={T.notes}
+            listeningText={T.liveListening}
+            notesHint={notesBusy ? T.notesUpdating : T.notesEmpty}
+          />
+        </View>
+      ) : (
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingTop: topPad + 48, paddingBottom: 120 }} keyboardShouldPersistTaps="handled">
         {result ? (
           <>
             <Card mode="contained">
@@ -708,7 +740,7 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
                   );
                 })
               ) : (
-                <Text variant="bodyLarge" style={{ lineHeight: 24, paddingHorizontal: 16 }}>{result.text || (isLive ? T.liveListening : T.noText)}</Text>
+                <Text variant="bodyLarge" style={{ lineHeight: 24, paddingHorizontal: 16 }}>{result.text || T.noText}</Text>
               )}
               {resultMenuOpen && (
                 <View style={{ borderTopWidth: 0.5, borderTopColor: theme.colors.outline, flexDirection: "row", justifyContent: "space-around", paddingVertical: 4 }}>
@@ -720,17 +752,6 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
                 <IconButton icon={() => <EllipsisVertical size={18} color={theme.colors.onSurface} />} onPress={() => setResultMenuOpen(!resultMenuOpen)} />
               </View>
             </Card>
-            {isLive && (
-              <Card mode="contained" style={{ marginTop: 12 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingTop: 12, paddingBottom: 6 }}>
-                  <Text variant="titleMedium" style={{ fontWeight: "700" }}>{T.notes}</Text>
-                  {notesBusy && <ActivityIndicator size="small" color={theme.colors.primary} />}
-                </View>
-                <Text style={{ fontSize: 18, lineHeight: 28, paddingHorizontal: 16, paddingBottom: 16, color: theme.colors.onSurface }}>
-                  {notes || (notesBusy ? T.notesUpdating : T.notesEmpty)}
-                </Text>
-              </Card>
-            )}
           </>
         ) : history.length > 0 ? (
           <>
@@ -738,59 +759,58 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
               const isEditing = editingId === entry.id;
               const isExpanded = expandedId === entry.id;
               return (
-                <Card key={entry.id} mode="contained" style={{ marginBottom: 8 }}>
-                  <View style={{ paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 }}>
-                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <View
+                  key={entry.id}
+                  style={[
+                    { marginBottom: 12, backgroundColor: book.colors.paper, borderColor: book.colors.edge, overflow: "hidden" },
+                    isExpanded ? { marginHorizontal: -16, borderTopWidth: 1, borderBottomWidth: 1 } : { borderWidth: 1, borderRadius: 6 },
+                  ]}
+                >
+                  <Sheet colors={book.colors}>
+                    <View style={{ flexDirection: "row", paddingLeft: book.margin, paddingRight: 6 }}>
                       <View style={{ flex: 1 }}>
-                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                        <View style={{ flexDirection: "row", alignItems: "center", height: book.row }}>
                           {isEditing ? (
                             <TextInput
-                              style={{ fontSize: 14, fontWeight: "600", color: theme.colors.onSurface, borderBottomWidth: 1, borderBottomColor: theme.colors.primary, paddingVertical: 4, flex: 1 }}
+                              style={{ flex: 1, height: book.row, padding: 0, fontFamily: book.font, fontSize: 25, color: book.pens[0], includeFontPadding: false }}
                               value={editingTitle} onChangeText={setEditingTitle}
                               onSubmitEditing={saveRename} onBlur={saveRename} autoFocus selectTextOnFocus
                             />
                           ) : (
                             <Pressable style={{ flexShrink: 1 }} onPress={() => void toggleEntry(entry, isExpanded)}>
-                              <Text variant="bodyMedium" style={{ fontWeight: "600" }} numberOfLines={1}>{entry.title}</Text>
+                              <Handwriting font={book.font} color={book.colors.ink} size={25} numberOfLines={1}>{entry.title}</Handwriting>
                             </Pressable>
                           )}
                           {isExpanded && !isEditing && (
-                            <Pressable onPress={() => startRename(entry)} hitSlop={8} style={{ padding: 4 }}>
-                              <Pencil size={14} color={theme.colors.onSurfaceVariant} />
+                            <Pressable onPress={() => startRename(entry)} hitSlop={8} style={{ paddingHorizontal: 8 }}>
+                              <Pencil size={15} color={book.colors.faint} />
                             </Pressable>
                           )}
                         </View>
                         <Pressable onPress={() => void toggleEntry(entry, isExpanded)}>
-                          <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>
+                          <Handwriting font={book.font} color={book.colors.faint} size={17} numberOfLines={1}>
                             {new Date(entry.date).toLocaleDateString()} · {new Date(entry.date).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
-                          </Text>
+                          </Handwriting>
                         </Pressable>
                       </View>
-                      <View style={{ flexDirection: "row", alignItems: "center" }}>
-                        {entry.audioUri && (
-                          <IconButton
-                            icon={() => playingAudioId === entry.id && isPlayingAudio ? <Pause size={16} color={theme.colors.primary} /> : <Play size={16} color={theme.colors.onSurfaceVariant} />}
-                            size={20} onPress={() => playAudio(entry)} style={{ margin: 0 }}
-                          />
-                        )}
-                      </View>
+                      {entry.audioUri && (
+                        <IconButton
+                          accessibilityLabel={playingAudioId === entry.id && isPlayingAudio ? "Pause" : "Play"}
+                          icon={() => playingAudioId === entry.id && isPlayingAudio ? <Pause size={20} color={book.pens[0]} /> : <Play size={20} color={book.pens[0]} />}
+                          size={24} onPress={() => playAudio(entry)} style={{ margin: 0, height: book.row * 2 }}
+                        />
+                      )}
                     </View>
-                  </View>
-
-                  {renderScrub(entry)}
-                  {isExpanded && entry.segments && entry.segments.length > 0 && (
-                    <View style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
-                      <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant, fontWeight: "700", letterSpacing: 0.5 }}>
-                        {T.speakers}
-                      </Text>
-                      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+                    {isExpanded && !!entry.segments?.length && (
+                      <View style={{ flexDirection: "row", flexWrap: "wrap", columnGap: 18, paddingLeft: book.margin, paddingRight: 10 }}>
+                        <Handwriting font={book.font} color={book.colors.faint} size={19}>{T.speakers}</Handwriting>
                         {Array.from(new Set(entry.segments.map((seg: Segment) => seg.speaker))).map((speaker: string) => {
-                          const isEditingSpeaker = editingSpeaker?.entryId === entry.id && editingSpeaker.speaker === speaker;
-                          if (isEditingSpeaker) {
+                          const pen = book.pens[speakerIndex(speaker) % book.pens.length];
+                          if (editingSpeaker?.entryId === entry.id && editingSpeaker.speaker === speaker) {
                             return (
                               <TextInput
                                 key={speaker}
-                                style={{ minWidth: 130, fontSize: 14, fontWeight: "600", color: theme.colors.onSurface, borderBottomWidth: 1, borderBottomColor: theme.colors.primary, paddingVertical: 2 }}
+                                style={{ minWidth: 130, height: book.row, padding: 0, fontFamily: book.font, fontSize: 20, color: pen, includeFontPadding: false }}
                                 value={speakerDraft}
                                 onChangeText={setSpeakerDraft}
                                 onSubmitEditing={() => saveSpeakerName(entry)}
@@ -801,72 +821,55 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
                             );
                           }
                           return (
-                            <Pressable
-                              key={speaker}
-                              onPress={() => startSpeakerRename(entry, speaker)}
-                              style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: theme.colors.surfaceVariant, borderRadius: 14, paddingHorizontal: 10, paddingVertical: 5 }}
-                            >
-                              <Text style={{ fontSize: 13, fontWeight: "600", color: theme.colors.onSurface }}>{speakerName(entry, speaker)}</Text>
-                              <Pencil size={12} color={theme.colors.onSurfaceVariant} />
+                            <Pressable key={speaker} onPress={() => startSpeakerRename(entry, speaker)} style={{ flexDirection: "row", alignItems: "center", gap: 6, height: book.row }}>
+                              <Handwriting font={book.font} color={pen} size={20}>{speakerName(entry, speaker)}</Handwriting>
+                              <Pencil size={13} color={book.colors.faint} />
                             </Pressable>
                           );
                         })}
                       </View>
-                    </View>
-                  )}
-                  {entry.segments && entry.segments.length > 0 && (
-<TouchableOpacity activeOpacity={0.7} onPress={() => void toggleEntry(entry, isExpanded)} style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
-                      {entry.segments.slice(0, isExpanded ? entry.segments.length : 2).map((seg: Segment, i: number) => {
-                        const prev = i > 0 ? entry.segments![i - 1] : null;
-                        const showSpeaker = !prev || prev.speaker !== seg.speaker;
-                        const color = SPEAKER_COLORS[speakerIndex(seg.speaker) % SPEAKER_COLORS.length];
-                        const txt = isExpanded ? seg.text : seg.text.slice(0, 60) + (seg.text.length > 60 ? "..." : "");
-                        return (
-                          <View key={i} style={{ marginBottom: 8 }}>
-                            {showSpeaker && (
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}>
-                                <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
-                                <Text variant="labelSmall" style={{ fontWeight: "700", color, letterSpacing: 0.5 }}>{speakerName(entry, seg.speaker)}</Text>
-                                <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant }}>{formatTime(seg.start)}</Text>
-                              </View>
-                            )}
-                            <Text variant="bodyLarge" style={{ fontSize: 18, lineHeight: 28 }}>{txt}</Text>
-                          </View>
-                        );
-                      })}
-                      {!isExpanded && entry.segments.length > 2 && (
-                        <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant, textAlign: "center", paddingTop: 4 }}>{T.tapToExpand}</Text>
-                      )}
-                    </TouchableOpacity>
-                  )}
-                  {(!entry.segments || entry.segments.length === 0) && (
-                    <TouchableOpacity activeOpacity={0.7} onPress={() => void toggleEntry(entry, isExpanded)} style={{ paddingHorizontal: 12, paddingBottom: 8 }}>
-                      <Text variant="bodyLarge" style={{ fontSize: 18, lineHeight: 28 }}>
-                        {isExpanded ? entry.text : entry.text.slice(0, 120) + (entry.text.length > 120 ? "..." : "")}
-                      </Text>
-                      {!isExpanded && entry.text.length > 120 && (
-                        <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant, textAlign: "center", paddingTop: 4 }}>{T.tapToExpand}</Text>
-                      )}
-                    </TouchableOpacity>
-                  )}
-
-                  {isExpanded && entry.notes && (
-                    <View style={{ paddingHorizontal: 12, paddingBottom: 10 }}>
-                      <Text variant="labelSmall" style={{ color: theme.colors.onSurfaceVariant, fontWeight: "700", letterSpacing: 0.5, marginBottom: 4 }}>{T.notes}</Text>
-                      <Text style={{ fontSize: 18, lineHeight: 28, color: theme.colors.onSurface }}>{entry.notes}</Text>
-                    </View>
-                  )}
-
-                  {/* Always-visible card actions (no overflow "..." menu) */}
-                  <View style={{ borderTopWidth: 0.5, borderTopColor: theme.colors.outline, flexDirection: "row", justifyContent: "space-around", paddingVertical: 4 }}>
-                    <IconButton icon={() => <Share2 size={18} color={theme.colors.onSurface} />} onPress={() => handleShare(entry)} />
-                    {entry.audioUri && (
-                      <IconButton icon={() => <AudioLines size={18} color={theme.colors.onSurface} />} onPress={() => handleShareAudio(entry)} />
                     )}
-                    <IconButton icon={() => <Pencil size={18} color={theme.colors.onSurface} />} onPress={() => startRename(entry)} />
-                    <IconButton icon={() => <Trash2 size={18} color={theme.colors.error} />} onPress={() => deleteEntry(entry.id)} />
+                  </Sheet>
+
+                  {renderScrub(entry)}
+                  {isExpanded && <View style={{ height: 2, backgroundColor: book.colors.divide }} />}
+
+                  {entry.segments && entry.segments.length > 0 ? (
+                    isExpanded ? (
+                      <SavedNotebook segments={entry.segments} notes={entry.notes || ""} isDark={isDark} nameOf={(speaker) => speakerName(entry, speaker)} penOf={speakerIndex} transcriptLabel={T.transcript} notesLabel={T.notes} doneTasks={entry.doneTasks} onToggleTask={(task) => void toggleTask(entry, task)} />
+                    ) : (
+                      <TouchableOpacity activeOpacity={0.7} onPress={() => void toggleEntry(entry, isExpanded)}>
+                        <SavedNotebook
+                          segments={entry.segments.slice(0, 2).map((seg) => ({ ...seg, text: seg.text.length > 60 ? `${seg.text.slice(0, 60).trimEnd()}...` : seg.text }))}
+                          notes=""
+                          isDark={isDark}
+                          nameOf={(speaker) => speakerName(entry, speaker)}
+                          penOf={speakerIndex}
+                        />
+                      </TouchableOpacity>
+                    )
+                  ) : (
+                    <TouchableOpacity activeOpacity={0.7} onPress={() => void toggleEntry(entry, isExpanded)}>
+                      <Sheet colors={book.colors}>
+                        <View style={{ paddingLeft: book.margin, paddingRight: 10 }}>
+                          <Handwriting font={book.font} color={book.colors.ink}>
+                            {isExpanded ? entry.text : entry.text.slice(0, 120) + (entry.text.length > 120 ? "..." : "")}
+                          </Handwriting>
+                          {isExpanded && !!entry.notes && <Handwriting font={book.font} color={book.colors.ink}>{`${T.notes}\n${entry.notes}`}</Handwriting>}
+                        </View>
+                      </Sheet>
+                    </TouchableOpacity>
+                  )}
+
+                  <View style={{ borderTopWidth: 1, borderTopColor: book.colors.rule, flexDirection: "row", justifyContent: "space-around", paddingVertical: 4 }}>
+                    <IconButton icon={() => <Share2 size={18} color={book.colors.ink} />} onPress={() => handleShare(entry)} />
+                    {entry.audioUri && (
+                      <IconButton icon={() => <AudioLines size={18} color={book.colors.ink} />} onPress={() => handleShareAudio(entry)} />
+                    )}
+                    <IconButton icon={() => <Pencil size={18} color={book.colors.ink} />} onPress={() => startRename(entry)} />
+                    <IconButton icon={() => <Trash2 size={18} color={book.pens[1]} />} onPress={() => deleteEntry(entry.id)} />
                   </View>
-                </Card>
+                </View>
               );
             })}
           </>
@@ -876,6 +879,7 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
           </Text>
         )}
       </ScrollView>
+      )}
 
       <Modal visible={showAiExplainer} transparent animationType="fade" onRequestClose={() => setShowAiExplainer(false)}>
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", padding: 24 }}>
@@ -894,45 +898,7 @@ export default function TranscriberScreen({ isLoggedIn, aiConsent, onReviewAiCon
               {T.reviewAiConsent}
             </Button>
             <Button mode="text" onPress={() => setShowAiExplainer(false)} style={{ marginTop: 6 }}>
-              {T.notNow}
-            </Button>
-          </Surface>
-        </View>
-      </Modal>
-
-      <Modal visible={showMicExplainer} transparent animationType="fade" onRequestClose={() => setShowMicExplainer(false)}>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "center", padding: 24 }}>
-          <Surface style={{ borderRadius: 18, padding: 22, backgroundColor: theme.colors.surface }}>
-            <Text variant="titleLarge" style={{ fontWeight: "800", marginBottom: 10 }}>{T.micAccessTitle}</Text>
-            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, lineHeight: 22, marginBottom: 8 }}>
-              {T.micAccessBody1}
-            </Text>
-            <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, lineHeight: 22, marginBottom: 18 }}>
-              {T.micAccessBody2}
-            </Text>
-            <Button
-              mode="contained"
-              onPress={async () => {
-                if (!micCanAskAgain) {
-                  Linking.openSettings();
-                  return;
-                }
-                try {
-                  const perm = await Audio.requestPermissionsAsync();
-                  if (perm.status === "granted") {
-                    setShowMicExplainer(false);
-                    await beginLiveRecording();
-                  } else {
-                    setMicCanAskAgain(Platform.OS === "ios" ? perm.status !== "denied" : perm.canAskAgain !== false);
-                    setShowMicExplainer(false);
-                  }
-                } catch {}
-              }}
-            >
-              {micCanAskAgain ? T.continueLabel : T.openSettings}
-            </Button>
-            <Button mode="text" onPress={() => setShowMicExplainer(false)} style={{ marginTop: 6 }}>
-              {T.notNow}
+              {T.cancel}
             </Button>
           </Surface>
         </View>

@@ -11,3 +11,6 @@ ios/
 .wrangler/
 mobile/credentials.json
 mobile/credentials/
+
+# Internal notes: app review replies, recordings
+docs/

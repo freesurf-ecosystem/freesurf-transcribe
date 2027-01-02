@@ -21,8 +21,15 @@ import AIConsentScreen from "./screens/AIConsentScreen";
 import LanguageChooser from "./screens/LanguageChooser";
 import { useAppLanguage } from "./i18n";
 
-const AI_CONSENT_KEY = "freesurf-transcriber-ai-consent-v2";
-const AI_CONSENT_DECIDED_KEY = "freesurf-transcriber-ai-consent-decided-v2";
+// Bump the version whenever the consent wording changes: everyone is then asked again.
+// v3: names Together AI in the heading and says transcripts and notes are sent too.
+const AI_CONSENT_KEY = "freesurf-transcriber-ai-consent-v3";
+const AI_CONSENT_DECIDED_KEY = "freesurf-transcriber-ai-consent-decided-v3";
+const OLD_AI_CONSENT_KEYS = [
+  "freesurf-transcriber-ai-consent-v1",
+  "freesurf-transcriber-ai-consent-v2",
+  "freesurf-transcriber-ai-consent-decided-v2",
+];
 
 const darkTheme = {
   ...MD3DarkTheme,
@@ -81,6 +88,7 @@ export default function App() {
   const onboardingEventSent = useRef(false);
 
   useEffect(() => {
+    AsyncStorage.multiRemove(OLD_AI_CONSENT_KEYS).catch(() => {});
     Promise.all([AsyncStorage.getItem(AI_CONSENT_KEY), AsyncStorage.getItem(AI_CONSENT_DECIDED_KEY)])
       .then(([v, d]) => {
         const consent = v === "true" ? true : v === "false" ? false : null;

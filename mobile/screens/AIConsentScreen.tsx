@@ -42,6 +42,9 @@ export default function AIConsentScreen({ onAgree, onDecline }: Props) {
           {T.aiDataBody}
         </Text>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, lineHeight: 22, marginBottom: 10 }}>
+          {T.aiNotesBody}
+        </Text>
+        <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, lineHeight: 22, marginBottom: 10 }}>
           {T.aiPolicyBody}
         </Text>
         <Text variant="bodyMedium" style={{ color: theme.colors.onSurfaceVariant, lineHeight: 22, marginBottom: 20 }}>
